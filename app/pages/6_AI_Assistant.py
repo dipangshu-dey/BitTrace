@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+import time
 
 sys.path.append(str(Path(__file__).resolve().parent.parent.parent))
 
@@ -46,20 +47,38 @@ ids = list(by_id)
 
 # Default selection: the investigation just run in this session if it is saved, otherwise the newest one with saved results.
 # After that the selector alone decides; session results are never used as the data source.
-if st.session_state.get("ai_investigation_id") not in by_id:
+# A question being answered. While there is one, the controls are disabled: any click would restart the
+# script and throw away the answer being generated.
+pending = st.session_state.get("ai_pending")
+if pending and pending["id"] not in by_id:
+    st.session_state.pop("ai_pending")      # that investigation was deleted
+    pending = None
+busy = pending is not None
+
+if busy:
+    st.session_state["ai_investigation_id"] = pending["id"]
+elif st.session_state.get("ai_investigation_id") not in by_id:
+    # Streamlit forgets widget values on page changes, so the last selection is remembered separately.
+    last = st.session_state.get("ai_last_selected")
     live = (st.session_state.get("last_result") or {}).get("investigation_id")
-    st.session_state["ai_investigation_id"] = live if live in by_id else next((o["id"] for o in options if o["complete"]), ids[0])
+    if live == st.session_state.get("ai_live_seen"):
+        live = None                      # not a new run: keep what the user had selected
+    default = live if live in by_id else last
+    st.session_state["ai_investigation_id"] = default if default in by_id else next(
+        (o["id"] for o in options if o["complete"]), ids[0])
+st.session_state["ai_live_seen"] = (st.session_state.get("last_result") or {}).get("investigation_id")
 
 sel_col, btn_col = st.columns([5, 1])
 selected_id = sel_col.selectbox(
-    "Investigation to analyse", ids, key="ai_investigation_id", format_func=lambda i: by_id[i]["label"],
+    "Investigation to analyse", ids, key="ai_investigation_id", format_func=lambda i: by_id[i]["label"], disabled=busy,
     help="Every answer is based only on the saved data of the investigation selected here. "
          "Your questions and the assistant's answers are kept separately for each investigation.",
 )
 btn_col.markdown('<div style="height:1.75rem"></div>', unsafe_allow_html=True)
-reload_clicked = btn_col.button("Reload data", width="stretch",
+reload_clicked = btn_col.button("Reload data", width="stretch", disabled=busy,
                                 help="Re-read this investigation's saved data from the database.")
 opt = by_id[selected_id]
+st.session_state["ai_last_selected"] = selected_id
 
 # ---------------------------------------------------------------- load the selected investigation from the database
 assistants = st.session_state.setdefault("ai_assistants", {})
@@ -81,7 +100,10 @@ if reload_clicked or entry is None or entry["fingerprint"] != opt["fingerprint"]
     if ctx is None:
         st.error(f"Investigation #{selected_id} no longer exists in the database.")
         st.stop()
-    entry = {"fingerprint": opt["fingerprint"], "context": ctx, "assistant": Assistant(ctx, client)}
+    new_assistant = Assistant(ctx, client)
+    if reload_clicked and entry is not None:
+        new_assistant.history = entry["assistant"].history      # reloading data keeps the conversation
+    entry = {"fingerprint": opt["fingerprint"], "context": ctx, "assistant": new_assistant}
     assistants[selected_id] = entry
     if stale_notice:
         chats[selected_id] = []   # saved data changed under an old conversation; do not keep answers built on the old data
@@ -138,32 +160,68 @@ with st.expander("Suggested questions"):
         "Summarize the investigation findings.",
         "Which addresses should I investigate further, and why?",
     ]
-    picked = None
     cols = st.columns(3)
     for i, q in enumerate(suggestions):
-        if cols[i % 3].button(q, key=f"ai_sugg_{selected_id}_{i}", width="stretch"):
-            picked = q
+        cols[i % 3].button(q, key=f"ai_sugg_{selected_id}_{i}", width="stretch", disabled=busy,
+                           on_click=lambda iid=selected_id, text=q: st.session_state.setdefault(
+                               "ai_pending", {"id": iid, "question": text}))
 
-if not chat:
+
+def timing_note(stats: dict) -> str:
+    """Where the time went, so a slow answer can be diagnosed."""
+    if not stats:
+        return ""
+    parts = [f"data search {stats.get('rag_s', 0):.1f}s"]
+    for key, label in (("load_s", "model load"), ("prompt_eval_s", "reading prompt"), ("eval_s", "writing")):
+        if stats.get(key) is not None:
+            parts.append(f"{label} {stats[key]:.1f}s")
+    parts.append(f"total {stats.get('total_s', 0):.1f}s")
+    return " Time: " + ", ".join(parts) + "."
+
+
+if not chat and not busy:
     st.caption(f"No questions asked about investigation #{selected_id} yet.")
 for m in chat:
     with st.chat_message(m["role"], avatar=AVATAR[m["role"]]):
         st.write(m["content"])
         if m["role"] == "assistant":
-            st.caption(f"Based on the saved data of investigation #{m['investigation_id']}.")
+            st.caption(f"Based on the saved data of investigation #{m['investigation_id']}." + timing_note(m.get("stats")))
 
-typed = st.chat_input(f"Ask about investigation #{selected_id}, e.g. 'Which addresses are high risk and why?'")
-question = typed or picked
-if question:
-    chat.append({"role": "user", "content": question, "investigation_id": selected_id})
+
+def submit_typed(iid: int, key: str) -> None:
+    text = (st.session_state.get(key) or "").strip()
+    if text:
+        st.session_state.setdefault("ai_pending", {"id": iid, "question": text})
+
+
+input_key = f"ai_input_{selected_id}"
+st.chat_input(f"Ask about investigation #{selected_id}, e.g. 'Which addresses are high risk and why?'",
+              key=input_key, disabled=busy, on_submit=submit_typed, args=(selected_id, input_key))
+
+if busy:
+    question = pending["question"]
     with st.chat_message("user", avatar=AVATAR["user"]):
         st.write(question)
     with st.chat_message("assistant", avatar=AVATAR["assistant"]):
-        with st.spinner(f"Thinking about investigation #{selected_id}..."):
-            answer = assistant.ask(question)
-        st.write(answer)
-        st.caption(f"Based on the saved data of investigation #{selected_id}.")
-    chat.append({"role": "assistant", "content": answer, "investigation_id": selected_id})
+        placeholder = st.empty()
+        last_draw = [0.0]
+
+        def show_partial(text: str) -> None:
+            if text and time.monotonic() - last_draw[0] > 0.2:
+                last_draw[0] = time.monotonic()
+                placeholder.markdown(text)
+
+        try:
+            with st.spinner(f"Thinking about investigation #{selected_id}... A local model can take a few minutes; "
+                            f"the text appears as it is written.", show_time=True):
+                answer = assistant.ask(question, on_token=show_partial)
+            stats = assistant.last_stats
+        except Exception as exc:      # Streamlit's own stop/rerun signals are not Exception subclasses
+            answer, stats = f"The question could not be answered: {type(exc).__name__}: {exc}", {}
+    chat.append({"role": "user", "content": question, "investigation_id": selected_id})
+    chat.append({"role": "assistant", "content": answer, "investigation_id": selected_id, "stats": stats})
+    st.session_state.pop("ai_pending", None)
+    st.rerun()
 
 if chat and st.button("Clear this conversation", key=f"ai_clear_{selected_id}",
                       help="Clears the conversation for this investigation only."):

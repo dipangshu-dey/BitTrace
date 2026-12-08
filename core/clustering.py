@@ -19,28 +19,44 @@ import config
 
 
 class UnionFind:
-    """Standard union-find / disjoint-set with path compression."""
+    """Union-find / disjoint-set: iterative path compression + union by size.
+
+    Nothing here recurses, so a consolidation transaction with thousands of
+    inputs cannot hit Python's recursion limit.
+    """
 
     def __init__(self):
         self.parent: Dict[str, str] = {}
+        self.size: Dict[str, int] = {}
 
     def find(self, x: str) -> str:
-        self.parent.setdefault(x, x)
-        if self.parent[x] != x:
-            self.parent[x] = self.find(self.parent[x])
-        return self.parent[x]
+        if x not in self.parent:
+            self.parent[x] = x
+            self.size[x] = 1
+            return x
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while self.parent[x] != root:      # second pass: point the whole path at the root
+            self.parent[x], x = root, self.parent[x]
+        return root
 
     def union(self, a: str, b: str) -> None:
         ra, rb = self.find(a), self.find(b)
-        if ra != rb:
-            self.parent[ra] = rb
+        if ra == rb:
+            return
+        if self.size[ra] < self.size[rb]:  # hang the smaller tree under the larger one
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        self.size[ra] += self.size.pop(rb)
 
     def groups(self) -> Dict[str, Set[str]]:
-        out: Dict[str, Set[str]] = {}
+        """{representative: members}. The representative is the alphabetically first
+        member, so the result does not depend on the order transactions arrived in."""
+        by_root: Dict[str, Set[str]] = {}
         for node in self.parent:
-            root = self.find(node)
-            out.setdefault(root, set()).add(node)
-        return out
+            by_root.setdefault(self.find(node), set()).add(node)
+        return {min(members): members for members in by_root.values()}
 
 
 def detect_change_output(tx: dict, input_addresses: Set[str]) -> List[dict]:
@@ -162,7 +178,7 @@ def cluster_summary(clusters: Dict[str, Set[str]]) -> List[dict]:
             "size": len(members),
             "members": sorted(members),
         })
-    summary.sort(key=lambda c: c["size"], reverse=True)
+    summary.sort(key=lambda c: (-c["size"], c["root"]))
     return summary
 
 

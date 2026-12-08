@@ -1,5 +1,5 @@
 """
-BitTrace v2 - core/threat_intel.py
+BitTrace  - core/threat_intel.py
 Objective 4 data source: known-bad address lists used for dataset-match
 attribution.
 

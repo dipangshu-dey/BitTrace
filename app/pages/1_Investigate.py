@@ -240,6 +240,16 @@ else:
             f'<div class="bt-note">Analysed {meta["txs_analysed"]:,} transactions across {meta["addresses_expanded"]} '
             f'address(es). The root address has {meta["root_tx_total"]:,} on-chain; the most recent '
             f'{meta.get("root_tx_fetched", 0):,} were used.</div>', unsafe_allow_html=True)
+    hop_counts = {}
+    for depth in (meta.get("address_hops") or {}).values():
+        if depth:
+            hop_counts[depth] = hop_counts.get(depth, 0) + 1
+    if hop_counts:
+        st.caption("New addresses by hop: " + ", ".join(f"hop {d}: {n:,}" for d, n in sorted(hop_counts.items())) + ".")
+    if meta.get("hop_failures"):
+        st.warning(f"{meta['hop_failures']} neighbouring address(es) could not be downloaded (API error or rate limit)"
+                   + (", so hop expansion stopped early" if meta.get("hop_stopped_early") else "")
+                   + ". The results below cover only what was fetched.")
 
     cards = [
         ("Transactions analysed", f"{int(n_txs):,}", "in this analysis", "#3BC4D9", "&#8644;"),

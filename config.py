@@ -35,6 +35,7 @@ HOP_MAX_NEIGHBORS = 6             # per extra hop: expand only the busiest N cou
 HOP_MAX_TX_PER_ADDRESS = 25       # per expanded neighbour (one API page)
 API_PAGE_DELAY_SECONDS = 0.25     # be polite to the free API
 MAX_HOPS_DEFAULT = 3
+HOP_MAX_CONSECUTIVE_FAILURES = 3  # stop expanding after this many neighbours in a row fail (rate limit / outage)
 
 # ---------------------------------------------------------------------------
 # Clustering (Objective 1)
@@ -95,6 +96,12 @@ EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 RAG_TOP_K = 8                 # facts retrieved per question, on top of the always-included overview facts
 OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "8192"))   # Ollama's default window is small and silently truncates the prompt
 OLLAMA_TIMEOUT_S = int(os.environ.get("OLLAMA_TIMEOUT_S", "300"))  # first call loads the model into memory
+# qwen3 "thinks" before answering by default. On a 4 GB GPU that hidden reasoning can take longer than the
+# answer itself, so it is off unless OLLAMA_THINK=1. The model and context size are unchanged.
+OLLAMA_THINK = os.environ.get("OLLAMA_THINK", "0").strip().lower() in ("1", "true", "yes", "on")
+OLLAMA_NUM_PREDICT = int(os.environ.get("OLLAMA_NUM_PREDICT", "1024"))   # longest reply, in tokens
+# Prompt size limit in characters, so prompt + reply fit inside OLLAMA_NUM_CTX (addresses are ~2.2 chars/token).
+OLLAMA_PROMPT_CHAR_BUDGET = max(4000, int((OLLAMA_NUM_CTX - OLLAMA_NUM_PREDICT - 256) * 2.2))
 
 # ---------------------------------------------------------------------------
 # Dashboard

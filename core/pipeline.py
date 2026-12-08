@@ -36,35 +36,78 @@ def _collect_addresses_from_txs(txs: List[dict], root_address: str) -> List[str]
         for o in tx["outputs"]:
             if o.get("address"):
                 addrs.add(o["address"])
-    return list(addrs)
+    return sorted(addrs)
 
 
-def _expand_hops(fetcher, root_address: str, txs_by_id: dict, max_hops: int) -> int:
+def _tx_addresses(tx: dict) -> set:
+    return {a["address"] for a in tx["inputs"] + tx["outputs"] if a.get("address")}
+
+
+def _expand_hops(fetcher, root_address: str, txs_by_id: dict, max_hops: int, trace: dict = None) -> int:
     """
-    Breadth-first expansion. Hop 1 is the root's own history (already fetched).
-    Each extra hop fetches history for the busiest not-yet-visited counterparties
-    of the previous hop, capped so the free API is never hammered.
-    Returns the number of addresses whose history was fetched.
+    Breadth-first expansion, one level at a time.
+
+      hop 0  the root address
+      hop 1  addresses in the root's own transactions (already fetched by the caller)
+      hop N  addresses first seen in the histories of hop N-1 addresses
+
+    Each round looks only at the transactions of the current frontier, and only at
+    addresses not discovered at an earlier hop. The busiest HOP_MAX_NEIGHBORS of
+    those are fetched (ties broken by address, so runs are repeatable).
+
+    `txs_by_id` is extended in place. If `trace` is given it is filled with
+    address_hops, tx_hops ({txid: (hop, fetched_via)}), failed and stopped_early.
+    Returns the number of addresses whose history was fetched, including the root.
     """
-    visited = {root_address}
-    frontier = {root_address}
-    for _ in range(max_hops - 1):
+    trace = {} if trace is None else trace
+    address_hops = trace["address_hops"] = {root_address: 0}
+    tx_hops = trace["tx_hops"] = {txid: (1, root_address) for txid in txs_by_id}
+    failed = trace["failed"] = []
+    trace["stopped_early"] = False
+
+    frontier_txs = dict(txs_by_id)      # transactions of the addresses at the current depth
+    fetched = 1
+    hop = 1                             # depth of the addresses found in frontier_txs
+    in_a_row = 0
+    while True:
         counts = Counter()
-        for tx in txs_by_id.values():
-            addrs = {a["address"] for a in tx["inputs"] + tx["outputs"] if a.get("address")}
-            if addrs & frontier:
-                for a in addrs - visited:
-                    counts[a] += 1
-        next_frontier = {a for a, _ in counts.most_common(config.HOP_MAX_NEIGHBORS)}
-        if not next_frontier:
+        for tx in frontier_txs.values():
+            counts.update(a for a in _tx_addresses(tx) if a not in address_hops)
+        for addr in counts:
+            address_hops[addr] = hop
+        if hop >= max_hops or not counts or trace["stopped_early"]:
             break
-        for addr in next_frontier:
-            for raw in fetcher.get_address_txs(addr, max_txs=config.HOP_MAX_TX_PER_ADDRESS):
-                nt = fetcher.normalize_tx(raw)
-                txs_by_id.setdefault(nt["txid"], nt)
-        visited |= next_frontier
-        frontier = next_frontier
-    return len(visited)
+
+        selected = sorted(counts, key=lambda a: (-counts[a], a))[:config.HOP_MAX_NEIGHBORS]
+        frontier_txs = {}
+        for addr in selected:
+            try:
+                raws = fetcher.get_address_txs(addr, max_txs=config.HOP_MAX_TX_PER_ADDRESS)
+                error = None if raws else getattr(fetcher, "last_error", None)
+            except Exception as exc:    # one bad response must not lose the whole investigation
+                raws, error = [], type(exc).__name__
+            if error:
+                failed.append(addr)
+                in_a_row += 1
+                if in_a_row >= config.HOP_MAX_CONSECUTIVE_FAILURES:
+                    trace["stopped_early"] = True
+                    break
+                continue
+            in_a_row = 0
+            fetched += 1
+            for raw in raws[:config.HOP_MAX_TX_PER_ADDRESS]:
+                txid = raw.get("txid")
+                if not txid:
+                    continue
+                if txid not in txs_by_id:
+                    try:
+                        txs_by_id[txid] = fetcher.normalize_tx(raw)
+                    except (KeyError, TypeError, AttributeError):
+                        continue        # malformed record from the API
+                    tx_hops[txid] = (hop + 1, addr)
+                frontier_txs[txid] = txs_by_id[txid]
+        hop += 1
+    return fetched
 
 
 def run_investigation(root_address: str, max_hops: int = config.MAX_HOPS_DEFAULT,
@@ -79,8 +122,9 @@ def run_investigation(root_address: str, max_hops: int = config.MAX_HOPS_DEFAULT
     # 1. Fetch + normalize -------------------------------------------------
     meta = {"synthetic": synthetic_txs is not None, "max_hops": max_hops,
             "root_tx_total": None, "addresses_expanded": 1}
+    trace = {}
     if synthetic_txs is not None:
-        txs = synthetic_txs
+        txs = list({t["txid"]: t for t in synthetic_txs}.values())
     else:
         fetcher = DataFetcher()
         info = fetcher.get_address_info(root_address)
@@ -95,8 +139,10 @@ def run_investigation(root_address: str, max_hops: int = config.MAX_HOPS_DEFAULT
             nt = fetcher.normalize_tx(t)
             txs_by_id[nt["txid"]] = nt
         meta["root_tx_fetched"] = len(txs_by_id)
-        if max_hops > 1:
-            meta["addresses_expanded"] = _expand_hops(fetcher, root_address, txs_by_id, max_hops)
+        meta["addresses_expanded"] = _expand_hops(fetcher, root_address, txs_by_id, max_hops, trace)
+        meta["address_hops"] = trace["address_hops"]
+        meta["hop_failures"] = len(trace["failed"])
+        meta["hop_stopped_early"] = trace["stopped_early"]
         txs = list(txs_by_id.values())
     meta["txs_analysed"] = len(txs)
     if synthetic_txs is None and not txs and meta["root_tx_total"]:
@@ -113,7 +159,10 @@ def run_investigation(root_address: str, max_hops: int = config.MAX_HOPS_DEFAULT
         database.insert_inputs(tx["txid"], tx["inputs"])
         database.insert_outputs(tx["txid"], tx["outputs"])
     # record exactly which transactions THIS investigation analysed (shared rows stay de-duplicated)
-    database.link_transactions(investigation_id, [tx["txid"] for tx in txs])
+    tx_hops = trace.get("tx_hops", {})
+    database.link_transactions(investigation_id, [
+        {"txid": tx["txid"], "hop": tx_hops.get(tx["txid"], (None, None))[0],
+         "discovered_via": tx_hops.get(tx["txid"], (None, None))[1]} for tx in txs])
 
     all_addresses = _collect_addresses_from_txs(txs, root_address)
     for addr in all_addresses:
