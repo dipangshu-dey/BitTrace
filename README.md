@@ -1,11 +1,39 @@
-BitTrace: Bitcoin Transaction Forensics and Investigation System
+# BitTrace: Bitcoin Transaction Forensics and Investigation System
+
 BitTrace is a Python-based Bitcoin transaction forensics and investigation system designed to analyse Bitcoin addresses, explore transaction relationships, detect potentially suspicious transaction patterns, and present investigation findings through an interactive dashboard.
-Overview
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Objectives](#objectives)
+- [Features](#features)
+- [Project Report](#project-report)
+- [Technology Stack](#technology-stack)
+- [Screenshots](#screenshots)
+- [Project Structure](#project-structure)
+- [System Requirements](#system-requirements)
+- [Installation and Setup](#installation-and-setup)
+- [How to Use BitTrace](#how-to-use-bittrace)
+- [Testing](#testing)
+- [Limitations](#limitations)
+- [Future Scope](#future-scope)
+- [Developer](#developer)
+- [Disclaimer](#disclaimer)
+
+---
+
+## Overview
+
 BitTrace brings multiple blockchain investigation features together in one application. Users can initiate investigations, explore transaction graphs, review transaction activity over time, examine statistical summaries, and ask investigation-related questions through an AI assistant.
 
 The project demonstrates how blockchain data analysis, transaction visualisation, and analytical techniques can support Bitcoin investigations.
-Objectives
+
+## Objectives
+
 The main objectives of BitTrace are to:
+
 - Investigate Bitcoin addresses and analyse related transaction activity.
 - Visualise relationships between Bitcoin addresses and transactions.
 - Identify transaction patterns that may require further investigation.
@@ -16,77 +44,108 @@ The main objectives of BitTrace are to:
 - Maintain a history of investigations where supported by the application.
 - Generate PDF reports containing investigation findings.
 - Provide an AI assistant to help interpret investigation results.
-Features
-1. Bitcoin Investigation
+
+## Features
+
+### 1. Bitcoin Investigation
+
 The Investigation module allows users to enter a Bitcoin address and initiate an investigation.
 
 Users can configure the maximum number of transaction hops to analyse and add optional investigation notes. The application processes available data and presents the resulting findings.
-2. Transaction Graph Explorer
+
+### 2. Transaction Graph Explorer
+
 The Graph Explorer provides a visual representation of relationships between Bitcoin addresses and transaction flows.
 
 It helps users explore connections within the investigated transaction graph, search for addresses, and inspect available address details.
-3. Address Clustering
+
+### 3. Address Clustering
+
 Address clustering analyses transaction relationships to identify groups of addresses that may be associated with the same wallet or entity.
 
-Clustering results are analytical estimates and do not independently prove common ownership.
-4. Transaction Pattern Detection
+> **Note:** Clustering results are analytical estimates and do not independently prove common ownership.
+
+### 4. Transaction Pattern Detection
+
 BitTrace supports the analysis of transaction patterns that may be relevant during blockchain investigations, including:
+
 - Fan-in patterns
 - Fan-out patterns
 - Peel chains
 - CoinJoin-like transaction patterns
 - Circular transaction flows
-These patterns can help investigators identify transaction structures that deserve closer examination. A detected pattern alone does not establish illegal activity.
-5. Transaction Timeline
+
+These patterns can help investigators identify transaction structures that deserve closer examination.
+
+> **Note:** A detected pattern alone does not establish illegal activity.
+
+### 5. Transaction Timeline
+
 The Timeline module presents available transaction activity over time.
 
 It provides a view of incoming, outgoing, and related transactions, helping users understand the sequence and distribution of transaction activity.
-6. Investigation History
+
+### 6. Investigation History
+
 The History module allows users to review previously recorded investigations supported by the application.
 
 This helps users revisit earlier investigation results.
-7. Statistics Dashboard
+
+### 7. Statistics Dashboard
+
 The Statistics module presents aggregated information from available investigations.
 
 Depending on the available data, it can display investigation counts, scored addresses, risk distributions, and detected transaction patterns.
-8. AI Investigation Assistant
+
+### 8. AI Investigation Assistant
+
 The AI Assistant provides an interface for asking questions about an investigation in natural language.
 
 The application integrates with Ollama for local language-model processing. The assistant can help explain transaction flows, summarise findings, and answer questions using available investigation information.
 
-AI-generated interpretations should be checked against the recorded investigation data.
-9. Forensic Report Generation
+> **Note:** AI-generated interpretations should be checked against the recorded investigation data.
+
+### 9. Forensic Report Generation
+
 BitTrace includes investigation export and PDF report-generation functionality for presenting available investigation information in structured formats.
 
 The application supports exporting investigation findings as:
-- PDF reports for documentation and review.
-- JSON files containing machine-readable investigation results.
-- CSV files containing address risk-score information.
-- PNG images of the transaction graph.
-Project Report
+
+- **PDF** reports for documentation and review.
+- **JSON** files containing machine-readable investigation results.
+- **CSV** files containing address risk-score information.
+- **PNG** images of the transaction graph.
+
+## Project Report
+
 The complete project report provides further details about BitTrace, including its objectives, methodology, system design, implementation, and features.
 
 [View the BitTrace Project Report (PDF)](docs/BitTrace__Bitcoin_Transaction_Forensics_and_Investigation_System__.pdf)
-Technology Stack
-Technology	Purpose
-Python	Main programming language
-Streamlit	Web-based application interface
-SQLite	Local database storage
-Requests	Communication with blockchain data APIs
-Blockstream Esplora API	Primary source for Bitcoin blockchain data
-mempool.space Esplora API	Fallback source for blockchain data
-NetworkX	Transaction graph construction and analysis
-python-louvain	Community detection in transaction graphs
-NumPy and SciPy	Numerical and analytical operations
-Pandas	Data handling and statistical summaries
-Plotly and Matplotlib	Interactive charts and graph visualisation
-ReportLab	PDF report generation
-Ollama	Local AI model integration
 
+## Technology Stack
 
-The exact dependencies are specified in the project's requirements.txt. The AI Assistant uses Ollama locally and retrieves relevant investigation information through the project's RAG functionality.
-Screenshots
+| Technology | Purpose |
+| --- | --- |
+| Python | Main programming language |
+| Streamlit | Web-based application interface |
+| SQLite | Local database storage |
+| Requests | Communication with blockchain data APIs |
+| Blockstream Esplora API | Primary source for Bitcoin blockchain data |
+| mempool.space Esplora API | Fallback source for blockchain data |
+| NetworkX | Transaction graph construction and analysis |
+| python-louvain | Community detection in transaction graphs |
+| NumPy and SciPy | Numerical and analytical operations |
+| Pandas | Data handling and statistical summaries |
+| Plotly and Matplotlib | Interactive charts and graph visualisation |
+| ReportLab | PDF report generation |
+| Ollama | Local AI model integration |
+
+The exact dependencies are specified in the project's `requirements.txt`. The AI Assistant uses Ollama locally and retrieves relevant investigation information through the project's RAG functionality.
+
+## Screenshots
+
 The following screenshots show the main modules of the BitTrace application.
+
 <table>
   <tr>
     <th>Home Page</th>
@@ -112,8 +171,13 @@ The following screenshots show the main modules of the BitTrace application.
     <td><img src="docs/screenshots/05-statistics.png" alt="Statistics Dashboard" width="420"></td>
     <td><img src="docs/screenshots/06-ai-assistant.png" alt="AI Investigation Assistant" width="420"></td>
   </tr>
-</table>Project Structure
+</table>
+
+## Project Structure
+
 The following structure represents the main directories and files of the project. Some internal files are omitted for readability.
+
+```text
 bittrace/
 ├── .streamlit/
 ├── ai/
@@ -167,56 +231,98 @@ bittrace/
 ├── ui_theme.py
 ├── run_bittrace.bat
 └── run_bittrace_lan.bat
+```
+
 The project also includes launcher scripts, configuration files, and additional modules that support its functionality.
-System Requirements
+
+## System Requirements
+
 The general requirements for running BitTrace are:
+
 - Windows or another operating system supported by the project's dependencies.
 - A compatible Python version.
 - The required Python packages.
 - Internet access when live blockchain data retrieval requires it.
-- Ollama and the configured model (qwen3:8b by default) if the AI Assistant is enabled.
+- Ollama and the configured model (`qwen3:8b` by default) if the AI Assistant is enabled.
+
 Check the project's dependencies and configuration for the exact Python version and setup requirements.
-Installation and Setup
-1. Clone the Repository
+
+## Installation and Setup
+
+### 1. Clone the Repository
+
 Open a terminal and run:
+
+```bash
 git clone https://github.com/dipangshu-dey/-BitTrace.git
 cd -BitTrace/bittrace
-The repository contains the project in the bittrace directory. If the repository name or folder structure has changed, use the current repository URL and actual project directory.
-2. Create a Virtual Environment
+```
+
+The repository contains the project in the `bittrace` directory. If the repository name or folder structure has changed, use the current repository URL and actual project directory.
+
+### 2. Create a Virtual Environment
+
 A virtual environment keeps the project's Python packages separate from other Python installations.
 
 For Windows PowerShell, run:
+
+```powershell
 py -3.10 -m venv venv
+```
+
 Use the Python version required by the project's dependencies if it differs from Python 3.10.
-3. Install Dependencies
+
+### 3. Install Dependencies
+
 Install the project's required packages:
+
+```powershell
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
 If installation fails, check your internet connection, Python version, and package compatibility.
-4. Start the Application
+
+### 4. Start the Application
+
 Run the following command from the project directory:
+
+```powershell
 .\venv\Scripts\python.exe -m streamlit run app\Home.py
-5. Open BitTrace
+```
+
+### 5. Open BitTrace
+
 After starting the application, Streamlit displays a local address in the terminal. Open that address in your browser to access BitTrace.
 
-On Windows, you can also start the application using run_bittrace.bat after creating the virtual environment and installing the dependencies. The run_bittrace_lan.bat launcher starts Streamlit so it can be accessed from other devices on the local network; use it only on a trusted network.
+On Windows, you can also start the application using `run_bittrace.bat` after creating the virtual environment and installing the dependencies. The `run_bittrace_lan.bat` launcher starts Streamlit so it can be accessed from other devices on the local network; use it only on a trusted network.
 
-BitTrace retrieves live Bitcoin transaction data from the Blockstream Esplora API and can fall back to the mempool.space Esplora API if the primary source is unavailable. The application also provides an optional demo mode that uses synthetic transactions for repeatable demonstrations and offline testing; demo results are clearly identified and are not live blockchain data. The AI Assistant requires Ollama and the configured local model.
-How to Use BitTrace
+### Data Sources
+
+BitTrace retrieves live Bitcoin transaction data from the Blockstream Esplora API and can fall back to the mempool.space Esplora API if the primary source is unavailable.
+
+The application also provides an optional demo mode that uses synthetic transactions for repeatable demonstrations and offline testing; demo results are clearly identified and are not live blockchain data. The AI Assistant requires Ollama and the configured local model.
+
+## How to Use BitTrace
+
 1. Start the BitTrace application.
-2. Open the Investigate page from the sidebar.
+2. Open the **Investigate** page from the sidebar.
 3. Enter a Bitcoin address, or enable the built-in demo-data option to use synthetic transactions.
 4. Select the investigation depth and provide optional notes.
 5. Run the investigation.
 6. Review the available investigation findings.
-7. Open Graph Explorer to examine address relationships.
-8. Open Timeline to review transaction activity over time.
-9. Use History to revisit previously recorded investigations.
-10. Review the Statistics dashboard for aggregate results.
-11. Open AI Assistant to ask questions about an investigation, if the local AI service is available.
+7. Open **Graph Explorer** to examine address relationships.
+8. Open **Timeline** to review transaction activity over time.
+9. Use **History** to revisit previously recorded investigations.
+10. Review the **Statistics** dashboard for aggregate results.
+11. Open **AI Assistant** to ask questions about an investigation, if the local AI service is available.
 12. Generate a PDF report when the report-generation functionality is available.
+
 The information displayed depends on the selected address, the data retrieved, and the application's configuration.
-Testing
+
+## Testing
+
 The project includes tests for several components, including:
+
 - Bitcoin address validation
 - Blockchain data retrieval and error handling
 - Transaction processing
@@ -227,9 +333,13 @@ The project includes tests for several components, including:
 - Investigation history
 - PDF report generation
 - AI Assistant integration
-Only tests that have actually been executed should be reported as passed. The presence of a test file does not, by itself, confirm that the application has passed the tests.
-Limitations
+
+> **Note:** Only tests that have actually been executed should be reported as passed. The presence of a test file does not, by itself, confirm that the application has passed the tests.
+
+## Limitations
+
 BitTrace has several limitations that should be considered when interpreting investigation results:
+
 - Address clustering may identify potential relationships but cannot independently confirm wallet ownership.
 - Transaction patterns may have legitimate explanations and should not automatically be considered evidence of criminal activity.
 - Live blockchain data retrieval may depend on external services and network availability.
@@ -237,8 +347,11 @@ BitTrace has several limitations that should be considered when interpreting inv
 - AI-generated explanations may be inaccurate and should be verified against the underlying data.
 - Identifying the real-world person or organisation controlling a Bitcoin address requires additional evidence.
 - The completeness of an investigation depends on the data sources and analysis available to the application.
-Future Scope
+
+## Future Scope
+
 Potential areas for future development include:
+
 - Integration with additional blockchain data sources.
 - Improvements to transaction graph exploration.
 - Enhanced transaction pattern analysis.
@@ -246,15 +359,20 @@ Potential areas for future development include:
 - Improved error handling and automated testing.
 - Expanded threat-intelligence integration.
 - Further improvements to AI-assisted investigation workflows.
-These are possible future enhancements and should not be interpreted as features that are already implemented.
-Developer
-Dipangshu Dey
 
+These are possible future enhancements and should not be interpreted as features that are already implemented.
+
+## Developer
+
+**Dipangshu Dey**
 MSc Cyber Security
 National Forensic Sciences University (NFSU)
-- GitHub: https://github.com/dipangshu-dey
-- LinkedIn: https://www.linkedin.com/in/dipangshu-dey-251a80264/
-Disclaimer
+
+- GitHub: [dipangshu-dey](https://github.com/dipangshu-dey)
+- LinkedIn: [Dipangshu Dey](https://www.linkedin.com/in/dipangshu-dey-251a80264/)
+
+## Disclaimer
+
 BitTrace is an educational blockchain analysis and cybersecurity project intended to support the examination and visualisation of Bitcoin transaction activity.
 
 Investigation results are analytical outputs and should not be treated as conclusive proof of criminal activity or definitive identification of a Bitcoin address owner.
